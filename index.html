@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skener prodaje</title>
+<style>
+  :root{
+    --bg:#FAFAF7; --surface:#FFFFFF; --border:#E3E0D8; --text:#1A1A1A; --muted:#6B6A63;
+    --accent:#1F6F54; --accent-ink:#FFFFFF; --warn:#B23A2E; --gold:#B8860B;
+    color-scheme: light;
+    box-sizing:border-box;
+    padding-top: env(safe-area-inset-top,0px);
+    padding-bottom: env(safe-area-inset-bottom,0px);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#14160F; --surface:#1C1F17; --border:#32352A; --text:#ECEAE3; --muted:#9C9A8E;
+      --accent:#3FA883; --accent-ink:#0B130F; --warn:#E06A5C; --gold:#D9B24C;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#14160F; --surface:#1C1F17; --border:#32352A; --text:#ECEAE3; --muted:#9C9A8E;
+    --accent:#3FA883; --accent-ink:#0B130F; --warn:#E06A5C; --gold:#D9B24C;
+    color-scheme: dark;
+  }
+  html{ scroll-padding-top: env(safe-area-inset-top,0px); height:100%; }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100%; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    line-height:1.45;
+  }
+  .num, .code, table{ font-family:"SF Mono",SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace; }
+  header{
+    padding:18px 16px 10px; border-bottom:1px solid var(--border);
+    position:sticky; top:0; background:var(--bg); z-index:5;
+    padding-top: calc(18px + env(safe-area-inset-top,0px));
+  }
+  header h1{ margin:0; font-size:1.25rem; letter-spacing:-0.01em; }
+  header p{ margin:4px 0 0; color:var(--muted); font-size:0.85rem; }
+  main{ max-width:560px; margin:0 auto; padding:14px 16px 40px; }
+  .card{
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding:14px; margin-bottom:14px;
+  }
+  .card h2{ margin:0 0 10px; font-size:0.95rem; font-weight:600; }
+  video{ width:100%; border-radius:8px; background:#000; display:block; max-height:260px; object-fit:cover; }
+  .row{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  button{
+    font:inherit; border:1px solid var(--border); background:var(--surface); color:var(--text);
+    padding:10px 14px; border-radius:8px; cursor:pointer; font-size:0.9rem;
+  }
+  button.primary{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; }
+  button.danger{ color:var(--warn); border-color:var(--warn); }
+  button:active{ transform: scale(0.98); }
+  input[type=text], input[type=number]{
+    font:inherit; padding:10px 12px; border-radius:8px; border:1px solid var(--border);
+    background:var(--bg); color:var(--text); width:100%;
+  }
+  .manual{ display:flex; gap:8px; margin-top:10px; }
+  .manual input{ flex:1; }
+  #status{ color:var(--muted); font-size:0.85rem; margin:8px 0 0; min-height:1.2em; }
+  #recentList{ list-style:none; margin:0; padding:0; }
+  #recentList li{
+    display:flex; justify-content:space-between; gap:8px; padding:8px 0;
+    border-bottom:1px solid var(--border); font-size:0.88rem;
+  }
+  #recentList li:last-child{ border-bottom:none; }
+  #recentList .t{ color:var(--muted); font-size:0.78rem; }
+  table{ width:100%; border-collapse:collapse; font-size:0.85rem; }
+  th,td{ text-align:left; padding:7px 4px; border-bottom:1px solid var(--border); }
+  th{ color:var(--muted); font-weight:600; font-size:0.75rem; text-transform:none; }
+  td.num, th.num{ text-align:right; }
+  tfoot td{ font-weight:700; border-bottom:none; border-top:1px solid var(--border); }
+  .empty{ color:var(--muted); font-size:0.88rem; padding:6px 0; }
+  details.day{ border:1px solid var(--border); border-radius:8px; margin-bottom:8px; overflow:hidden; }
+  details.day summary{ list-style:none; cursor:pointer; padding:10px 12px; display:flex; justify-content:space-between; gap:8px; font-size:0.9rem; font-weight:600; background:var(--bg); }
+  details.day summary::-webkit-details-marker{ display:none; }
+  details.day summary .num{ color:var(--muted); font-weight:500; font-size:0.82rem; white-space:nowrap; }
+  details.day table{ width:100%; border-collapse:collapse; font-size:0.82rem; }
+  details.day th, details.day td{ padding:6px 12px; border-bottom:1px solid var(--border); }
+  details.day tr:last-child td{ border-bottom:none; }
+  #bridgeStatus{ display:inline-block; margin-top:8px; font-size:0.78rem; padding:4px 8px; border-radius:6px; background:var(--bg); color:var(--muted); }
+  #bridgeStatus.on{ color:var(--accent); }
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,0.5); display:flex; align-items:flex-end;
+    justify-content:center; z-index:20;
+  }
+  .sheet{
+    background:var(--surface); width:100%; max-width:560px; border-radius:14px 14px 0 0;
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px)); border:1px solid var(--border);
+  }
+  .sheet h3{ margin:0 0 4px; font-size:1rem; }
+  .sheet .code{ color:var(--muted); font-size:0.85rem; margin-bottom:12px; display:block; }
+  .field{ margin-bottom:10px; }
+  .field label{ display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px; }
+  [hidden]{ display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skener prodaje</h1>
+  <p>Skeniraj ili upiši barkod — automatski se broji prodaja po proizvodu</p>
+</header>
+<main>
+
+  <section class="card" id="scannerCard">
+    <h2>Skener</h2>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:0.85rem;">Klikni jednom u polje ispod pa skeniraj barkod svojim skenerom spojenim na kasu — prepoznajemo skeniranje po brzini unosa, pa nije potrebno pritisnuti Enter. Polje se samo vraća u fokus nakon svakog skeniranja.</p>
+    <div class="manual">
+      <input type="text" id="manualCode" placeholder="Skeniraj barkod ovdje" inputmode="text" autofocus>
+      <button class="primary" id="manualAdd">Dodaj</button>
+    </div>
+    <p id="status">Spremno — fokusiraj polje i skeniraj.</p>
+    <span id="bridgeStatus">Veza s kasom: provjera…</span>
+  </section>
+
+  <section class="card">
+    <h2>Zadnja skeniranja</h2>
+    <ul id="recentList"></ul>
+    <p class="empty" id="recentEmpty">Još nema skeniranja.</p>
+  </section>
+
+  <section class="card">
+    <h2>Pregled po danima</h2>
+    <div id="dailyView"></div>
+    <p class="empty" id="dailyEmpty">Nema podataka.</p>
+  </section>
+
+  <section class="card">
+    <h2>Statistika prodaje</h2>
+    <table>
+      <thead><tr><th>Proizvod</th><th class="num">Kom.</th><th class="num">Cijena</th><th class="num">Ukupno</th></tr></thead>
+      <tbody id="statsBody"></tbody>
+      <tfoot><tr><td>Ukupno</td><td class="num" id="sumCount">0</td><td></td><td class="num" id="sumTotal">0,00</td></tr></tfoot>
+    </table>
+    <p class="empty" id="statsEmpty">Nema podataka o prodaji.</p>
+    <div class="row">
+      <button id="exportBtn">Izvezi CSV</button>
+      <button class="danger" id="clearBtn">Obriši sve podatke</button>
+    </div>
+  </section>
+
+  <section class="card" id="bridgeCard">
+    <h2>Veza s kasom (paralelno skeniranje)</h2>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:0.85rem;">Ova stranica pokušava se automatski povezati s pomoćnim programom <code>scan_bridge.py</code> koji radi u pozadini na tvom računaru. Dok je program pokrenut, svako skeniranje stiže ovdje samo — bez da diraš ovaj prozor ili prebacuješ fokus.</p>
+    <p class="empty" id="bridgeHint">Ako gore piše "nije uspostavljena", pokreni <code>scan_bridge.py</code> (upute su uz datoteku).</p>
+  </section>
+
+</main>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="sheet">
+    <h3>Novi proizvod</h3>
+    <span class="code" id="newCode"></span>
+    <div class="field">
+      <label for="newName">Naziv proizvoda</label>
+      <input type="text" id="newName" placeholder="npr. Mlijeko 1L">
+    </div>
+    <div class="field">
+      <label for="newPrice">Cijena (KM)</label>
+      <input type="number" id="newPrice" step="0.01" min="0" placeholder="0.00">
+    </div>
+    <div class="row">
+      <button class="primary" id="saveNew">Spremi i zabilježi prodaju</button>
+      <button id="cancelNew">Odustani</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const KEY = "skener_prodaje_v1";
+  let state = { products: {}, recent: [] };
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(KEY);
+      if(raw) state = JSON.parse(raw);
+    }catch(e){ console.error("Greška pri učitavanju podataka:", e); }
+  }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch(e){ console.error("Greška pri spremanju podataka:", e); }
+  }
+  function money(n){ return (Math.round(n*100)/100).toFixed(2).replace(".", ","); }
+
+  const statusEl = document.getElementById("status");
+  function setStatus(msg){ statusEl.textContent = msg; }
+
+  function renderRecent(){
+    const list = document.getElementById("recentList");
+    const empty = document.getElementById("recentEmpty");
+    list.innerHTML = "";
+    const items = state.recent.slice(-8).reverse();
+    empty.hidden = items.length > 0;
+    for(const r of items){
+      const li = document.createElement("li");
+      const time = new Date(r.ts).toLocaleTimeString("bs-BA",{hour:"2-digit",minute:"2-digit"});
+      li.innerHTML = `<span>${escapeHtml(r.name)}</span><span class="t">${time}</span>`;
+      list.appendChild(li);
+    }
+  }
+
+  function renderStats(){
+    const body = document.getElementById("statsBody");
+    const empty = document.getElementById("statsEmpty");
+    body.innerHTML = "";
+    const entries = Object.values(state.products).sort((a,b)=>b.count-a.count);
+    empty.hidden = entries.length > 0;
+    let sumCount = 0, sumTotal = 0;
+    for(const p of entries){
+      const total = p.count * p.price;
+      sumCount += p.count; sumTotal += total;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${escapeHtml(p.name)}</td><td class="num">${p.count}</td><td class="num">${money(p.price)}</td><td class="num">${money(total)}</td>`;
+      body.appendChild(tr);
+    }
+    document.getElementById("sumCount").textContent = sumCount;
+    document.getElementById("sumTotal").textContent = money(sumTotal);
+  }
+
+  function dayKey(ts){
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  }
+  function dayLabel(key){
+    const today = dayKey(Date.now());
+    const yesterday = dayKey(Date.now() - 86400000);
+    if(key === today) return "Danas";
+    if(key === yesterday) return "Jučer";
+    const [y,m,d] = key.split("-");
+    return `${d}.${m}.${y}.`;
+  }
+  function renderDaily(){
+    const container = document.getElementById("dailyView");
+    const empty = document.getElementById("dailyEmpty");
+    const openState = {};
+    container.querySelectorAll("details.day").forEach(d => { openState[d.dataset.key] = d.open; });
+    container.innerHTML = "";
+    empty.hidden = state.recent.length > 0;
+    if(!state.recent.length) return;
+    const days = {};
+    for(const r of state.recent){
+      const key = dayKey(r.ts);
+      if(!days[key]) days[key] = { products:{}, total:0, count:0 };
+      const day = days[key];
+      const price = (typeof r.price === "number") ? r.price : ((state.products[r.code] && state.products[r.code].price) || 0);
+      if(!day.products[r.code]) day.products[r.code] = { name:r.name, count:0, total:0 };
+      day.products[r.code].count += 1;
+      day.products[r.code].total += price;
+      day.total += price;
+      day.count += 1;
+    }
+    const keys = Object.keys(days).sort().reverse();
+    const todayKey = dayKey(Date.now());
+    for(const key of keys){
+      const day = days[key];
+      const det = document.createElement("details");
+      det.className = "day";
+      det.dataset.key = key;
+      det.open = (key in openState) ? openState[key] : (key === todayKey);
+      const items = Object.values(day.products).sort((a,b)=>b.count-a.count);
+      let rows = "";
+      for(const p of items){
+        rows += `<tr><td>${escapeHtml(p.name)}</td><td class="num">${p.count}</td><td class="num">${money(p.total)}</td></tr>`;
+      }
+      det.innerHTML = `<summary><span>${dayLabel(key)}</span><span class="num">${day.count} kom. · ${money(day.total)} KM</span></summary><table><thead><tr><th>Proizvod</th><th class="num">Kom.</th><th class="num">Ukupno</th></tr></thead><tbody>${rows}</tbody></table>`;
+      container.appendChild(det);
+    }
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  function recordSale(code){
+    const p = state.products[code];
+    if(!p) return false;
+    p.count += 1;
+    const ts = Date.now();
+    state.recent.push({ts, name: p.name, code, price: p.price});
+    save(); renderRecent(); renderStats(); renderDaily();
+    setStatus(`Zabilježeno: ${p.name} (ukupno ${p.count}×)`);
+    return true;
+  }
+
+  // --- Veza s pozadinskim programom scan_bridge.py (paralelno skeniranje) ---
+  const BRIDGE_URL = "ws://127.0.0.1:8765";
+  const bridgeStatusEl = document.getElementById("bridgeStatus");
+  function setBridgeStatus(connected){
+    if(!bridgeStatusEl) return;
+    bridgeStatusEl.textContent = connected ? "Veza s kasom: aktivna" : "Veza s kasom: nije uspostavljena";
+    bridgeStatusEl.classList.toggle("on", connected);
+  }
+  function connectBridge(){
+    let socket;
+    try{ socket = new WebSocket(BRIDGE_URL); }
+    catch(e){ setBridgeStatus(false); setTimeout(connectBridge, 4000); return; }
+    socket.onopen = ()=> setBridgeStatus(true);
+    socket.onclose = ()=>{ setBridgeStatus(false); setTimeout(connectBridge, 4000); };
+    socket.onerror = ()=>{ try{ socket.close(); }catch(e){} };
+    socket.onmessage = (ev)=>{
+      try{
+        const data = JSON.parse(ev.data);
+        if(data && data.code){ handleCode(data.code); }
+      }catch(e){ console.error("Neispravna poruka s pomoćnog programa:", e); }
+    };
+  }
+
+  // --- Novi proizvod overlay ---
+  const overlay = document.getElementById("overlay");
+  const newCodeEl = document.getElementById("newCode");
+  const newNameEl = document.getElementById("newName");
+  const newPriceEl = document.getElementById("newPrice");
+  let pendingCode = null;
+
+  function openNewProduct(code){
+    pendingCode = code;
+    newCodeEl.textContent = "Barkod: " + code;
+    newNameEl.value = ""; newPriceEl.value = "";
+    overlay.hidden = false;
+    setTimeout(()=>newNameEl.focus(), 50);
+  }
+  document.getElementById("cancelNew").addEventListener("click", ()=>{ overlay.hidden = true; pendingCode = null; focusScanner(); });
+  document.getElementById("saveNew").addEventListener("click", ()=>{
+    const name = newNameEl.value.trim();
+    const price = parseFloat(newPriceEl.value);
+    if(!name){ setStatus("Unesi naziv proizvoda."); return; }
+    state.products[pendingCode] = { name, price: isNaN(price) ? 0 : price, count: 0 };
+    save();
+    overlay.hidden = true;
+    recordSale(pendingCode);
+    pendingCode = null;
+    focusScanner();
+  });
+
+  function handleCode(code){
+    code = (code||"").trim();
+    if(!code){ return; }
+    if(state.products[code]){
+      recordSale(code);
+    } else {
+      openNewProduct(code);
+    }
+  }
+
+  // --- Ručni unos ---
+  document.getElementById("manualAdd").addEventListener("click", ()=>{
+    const input = document.getElementById("manualCode");
+    handleCode(input.value);
+    input.value = "";
+    scanTimestamps = [];
+    clearTimeout(scanIdleTimer);
+  });
+  document.getElementById("manualCode").addEventListener("keydown", (e)=>{
+    if(e.key === "Enter"){ document.getElementById("manualAdd").click(); }
+  });
+
+  // --- USB/Bluetooth skener spojen na kasu (ponaša se kao tipkovnica) ---
+  const manualInputEl = document.getElementById("manualCode");
+  function focusScanner(){
+    if(!overlay.hidden) return; // ne otimaj fokus dok je otvoren dijalog za novi proizvod
+    manualInputEl.focus();
+  }
+  focusScanner();
+  window.addEventListener("focus", focusScanner);
+  manualInputEl.addEventListener("blur", ()=> setTimeout(focusScanner, 150));
+
+  // Prepoznavanje skeniranja po brzini unosa (bez potrebe za Enterom)
+  let scanTimestamps = [];
+  let scanIdleTimer = null;
+  manualInputEl.addEventListener("input", ()=>{
+    scanTimestamps.push(performance.now());
+    clearTimeout(scanIdleTimer);
+    scanIdleTimer = setTimeout(()=>{
+      const val = manualInputEl.value.trim();
+      if(!val){ scanTimestamps = []; return; }
+      let isFast = false;
+      if(scanTimestamps.length >= 2){
+        const span = scanTimestamps[scanTimestamps.length-1] - scanTimestamps[0];
+        const avgGap = span / (scanTimestamps.length - 1);
+        isFast = avgGap <= 40;
+      } else if(scanTimestamps.length === 1 && val.length >= 6){
+        isFast = true; // skener je cijeli kod ubacio odjednom
+      }
+      scanTimestamps = [];
+      if(isFast){ document.getElementById("manualAdd").click(); }
+    }, 70);
+  });
+
+  // --- Izvoz / brisanje ---
+  document.getElementById("exportBtn").addEventListener("click", ()=>{
+    const rows = [["Barkod","Naziv","Komada","Cijena","Ukupno"]];
+    for(const [code,p] of Object.entries(state.products)){
+      rows.push([code, p.name, p.count, p.price.toFixed(2), (p.count*p.price).toFixed(2)]);
+    }
+    const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "prodaja.csv"; a.click();
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById("clearBtn").addEventListener("click", ()=>{
+    if(confirm("Obrisati sve proizvode i statistiku? Ova radnja se ne može poništiti.")){
+      state = {products:{}, recent:[]};
+      save(); renderRecent(); renderStats(); renderDaily();
+      setStatus("Svi podaci obrisani.");
+    }
+  });
+
+  load(); renderRecent(); renderStats(); renderDaily(); connectBridge();
+})();
+</script>
+</body>
+</html>
