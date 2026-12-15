@@ -199,6 +199,23 @@
   </section>
 
   <section class="card">
+    <h2>Provjera po proizvodu i danu</h2>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:0.85rem;">Izaberi proizvod i dan da vidiš koliko je puta tog dana prodan.</p>
+    <div class="field">
+      <label for="searchProduct">Proizvod</label>
+      <select id="searchProduct"></select>
+    </div>
+    <div class="field" style="margin-top:8px;">
+      <label for="searchDate">Dan</label>
+      <input type="date" id="searchDate">
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button class="primary" id="searchProductBtn">Provjeri</button>
+    </div>
+    <p id="searchProductResult" style="margin-top:10px;"></p>
+  </section>
+
+  <section class="card">
     <h2>Pitaj o prodaji</h2>
     <p style="margin:0 0 10px;color:var(--muted);font-size:0.85rem;">Postavi pitanje o svojoj prodaji — odgovara odmah, računajući iz tvojih podataka (bez interneta). Probaj npr. "koliko sam danas prodao" ili "koji proizvod se najviše prodaje".</p>
     <div class="chat-log" id="chatLog"></div>
@@ -520,7 +537,7 @@
     p.count += 1;
     const ts = Date.now();
     state.recent.push({ts, name: p.name, code, price: p.price});
-    save(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics();
+    save(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics(); populateProductSearchSelect();
     setStatus(`Zabilježeno: ${p.name} (ukupno ${p.count}×)`);
     return true;
   }
@@ -673,6 +690,55 @@
     if(e.key === "Enter"){ document.getElementById("chatAsk").click(); }
   });
 
+  // --- Provjera po proizvodu i danu ---
+  function populateProductSearchSelect(){
+    const sel = document.getElementById("searchProduct");
+    const prevValue = sel.value;
+    const entries = Object.entries(state.products).sort((a,b)=>a[1].name.localeCompare(b[1].name,"hr"));
+    sel.innerHTML = "";
+    if(entries.length === 0){
+      const opt = document.createElement("option");
+      opt.value = ""; opt.textContent = "Nema proizvoda";
+      sel.appendChild(opt);
+      return;
+    }
+    for(const [code, p] of entries){
+      const opt = document.createElement("option");
+      opt.value = code; opt.textContent = p.name;
+      sel.appendChild(opt);
+    }
+    if(entries.some(([code]) => code === prevValue)) sel.value = prevValue;
+  }
+  const searchDateEl = document.getElementById("searchDate");
+  (function initSearchDate(){
+    const d = new Date();
+    searchDateEl.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  })();
+  document.getElementById("searchProductBtn").addEventListener("click", () => {
+    const resultEl = document.getElementById("searchProductResult");
+    const code = document.getElementById("searchProduct").value;
+    const dateStr = searchDateEl.value;
+    if(!code || !state.products[code]){
+      resultEl.textContent = "Nema izabranog proizvoda.";
+      return;
+    }
+    if(!dateStr){
+      resultEl.textContent = "Izaberi dan.";
+      return;
+    }
+    const name = state.products[code].name;
+    const matches = state.recent.filter(r => r.code === code && dayKey(r.ts) === dateStr);
+    const count = matches.length;
+    const total = matches.reduce((sum, r) => sum + r.price, 0);
+    const [y,m,d] = dateStr.split("-");
+    const dateLabel = `${d}.${m}.${y}.`;
+    if(count === 0){
+      resultEl.textContent = `"${name}" nije prodan dana ${dateLabel}`;
+    } else {
+      resultEl.textContent = `"${name}" je prodan ${count} puta dana ${dateLabel} (promet ${money(total)} €)`;
+    }
+  });
+
   // --- Veza s pozadinskim programom scan_bridge.py (paralelno skeniranje) ---
   const BRIDGE_URL = "ws://127.0.0.1:8765";
   const bridgeStatusEl = document.getElementById("bridgeStatus");
@@ -793,7 +859,7 @@
   document.getElementById("clearBtn").addEventListener("click", ()=>{
     if(confirm("Obrisati sve proizvode i statistiku? Ova radnja se ne može poništiti.")){
       state = {products:{}, recent:[]};
-      save(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics();
+      save(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics(); populateProductSearchSelect();
       setStatus("Svi podaci obrisani.");
     }
   });
@@ -806,7 +872,7 @@
     });
   });
 
-  load(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics(); connectBridge();
+  load(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics(); populateProductSearchSelect(); connectBridge();
   addChatMessage("Pitaj me nešto o svojoj prodaji — npr. \"koliko sam danas prodao\" ili \"koji proizvod se najviše prodaje\".", "bot");
 })();
 </script>
