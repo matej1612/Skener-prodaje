@@ -112,6 +112,13 @@
   #timePeriodToggle button{ flex:1; }
   details.day .hour-sub{ padding:8px 12px; border-top:1px solid var(--border); }
   details.day .hour-sub-label{ font-size:0.72rem; color:var(--muted); margin-bottom:4px; }
+  .chat-log{
+    max-height:280px; overflow-y:auto; margin-bottom:10px; display:flex;
+    flex-direction:column; gap:8px; padding-right:2px;
+  }
+  .chat-msg{ padding:8px 12px; border-radius:12px; font-size:0.85rem; max-width:85%; line-height:1.4; white-space:pre-line; }
+  .chat-msg.user{ align-self:flex-end; background:var(--accent); color:var(--accent-ink); }
+  .chat-msg.bot{ align-self:flex-start; background:var(--bg); border:1px solid var(--border); }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -172,6 +179,16 @@
     <div class="row">
       <button id="exportBtn">Izvezi CSV</button>
       <button class="danger" id="clearBtn">Obriši sve podatke</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Pitaj o prodaji</h2>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:0.85rem;">Postavi pitanje o svojoj prodaji — odgovara odmah, računajući iz tvojih podataka (bez interneta). Probaj npr. "koliko sam danas prodao" ili "koji proizvod se najviše prodaje".</p>
+    <div class="chat-log" id="chatLog"></div>
+    <div class="manual">
+      <input type="text" id="chatInput" placeholder="Npr. koliko sam danas prodao?">
+      <button class="primary" id="chatAsk">Pitaj</button>
     </div>
   </section>
 
@@ -491,6 +508,154 @@
     return true;
   }
 
+  // --- Pitaj o prodaji (lokalni asistent, bez interneta) ---
+  function normalizeText(s){
+    return s.toLowerCase()
+      .replace(/š/g,"s").replace(/č/g,"c").replace(/ć/g,"c").replace(/đ/g,"dj").replace(/ž/g,"z")
+      .replace(/[^a-z0-9 ]/g," ")
+      .replace(/\s+/g," ").trim();
+  }
+  function periodStats(filterFn){
+    let count = 0, total = 0;
+    const byProduct = {};
+    for(const r of state.recent){
+      if(!filterFn(r)) continue;
+      const price = (typeof r.price === "number") ? r.price : ((state.products[r.code] && state.products[r.code].price) || 0);
+      count += 1; total += price;
+      if(!byProduct[r.code]) byProduct[r.code] = { name: r.name, count: 0 };
+      byProduct[r.code].count += 1;
+    }
+    return { count, total, byProduct };
+  }
+  function topProductFrom(byProduct){
+    const items = Object.values(byProduct).sort((a,b)=>b.count-a.count);
+    return items[0] || null;
+  }
+  function prevMonthKey(){
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    return monthKey(d.getTime());
+  }
+  function periodDefs(){
+    const today = dayKey(Date.now());
+    const yesterday = dayKey(Date.now() - 86400000);
+    const thisWeek = weekKey(Date.now());
+    const lastWeek = weekKey(Date.now() - 7*86400000);
+    const thisMonth = monthKey(Date.now());
+    const lastMonth = prevMonthKey();
+    return [
+      { id:"danas", name:"danas", filter:r=>dayKey(r.ts)===today,
+        match:q=>q.includes("danas") },
+      { id:"jucer", name:"jučer", filter:r=>dayKey(r.ts)===yesterday,
+        match:q=>q.includes("jucer") },
+      { id:"prosla_sedmica", name:"prošle sedmice", filter:r=>weekKey(r.ts)===lastWeek,
+        match:q=>q.includes("prosl") && (q.includes("sedmic")||q.includes("nedelj")) },
+      { id:"ova_sedmica", name:"ove sedmice", filter:r=>weekKey(r.ts)===thisWeek,
+        match:q=>(q.includes("sedmic")||q.includes("nedelj")) && !q.includes("prosl") },
+      { id:"prosli_mjesec", name:"prošli mjesec", filter:r=>monthKey(r.ts)===lastMonth,
+        match:q=>q.includes("prosl") && q.includes("mjesec") },
+      { id:"ovaj_mjesec", name:"ovaj mjesec", filter:r=>monthKey(r.ts)===thisMonth,
+        match:q=>q.includes("mjesec") && !q.includes("prosl") },
+      { id:"ukupno", name:"ukupno (svi podaci)", filter:()=>true,
+        match:q=>q.includes("ukupno") || q.includes("sveukupno") },
+    ];
+  }
+  function helpText(){
+    return "Mogu odgovoriti na pitanja poput:\n" +
+      "• koliko sam danas / jučer prodao\n" +
+      "• koliko je prodano ove sedmice / prošle sedmice\n" +
+      "• koliko je prodano ovaj mjesec / prošli mjesec\n" +
+      "• koliko je ukupno prodano\n" +
+      "• koji proizvod se najviše prodaje (uz dan/sedmicu/mjesec po želji)\n" +
+      "• koji je sat najprometniji\n" +
+      "• koliko [naziv proizvoda]\n" +
+      "• poredi danas i jučer (ili bilo koja dva perioda iznad)";
+  }
+  function answerQuestion(raw){
+    const q = normalizeText(raw);
+
+    if(q.includes("pomoc") || q.includes("sta mozes") || q.includes("koja pitanja") || q.includes("sta mogu pitati") || q === "help"){
+      return helpText();
+    }
+
+    const periods = periodDefs();
+    const matched = periods.filter(p => p.match(q));
+
+    if(q.includes("najprodava") || (q.includes("najvis") && q.includes("proizvod")) || (q.includes("koji") && q.includes("proizvod") && q.includes("najbolj"))){
+      const p = matched[0];
+      const filterFn = p ? p.filter : () => true;
+      const periodLabel = p ? p.name : "ukupno";
+      const s = periodStats(filterFn);
+      const top = topProductFrom(s.byProduct);
+      if(!top) return `Nema prodaje za period: ${periodLabel}.`;
+      return `Najprodavaniji proizvod (${periodLabel}) je "${top.name}" sa ${top.count} komada.`;
+    }
+
+    if(q.includes("koji sat") || q.includes("koje vrijeme") || q.includes("kada se") || (q.includes("sat") && q.includes("najvis"))){
+      const hourCounts = Array(24).fill(0);
+      for(const r of state.recent) hourCounts[new Date(r.ts).getHours()] += 1;
+      let best = 0;
+      for(let h=1; h<24; h++) if(hourCounts[h] > hourCounts[best]) best = h;
+      if(hourCounts[best] === 0) return "Još nema dovoljno podataka za ovu analizu.";
+      return `Najprometniji period je ${String(best).padStart(2,"0")}:00 - ${String(best+1).padStart(2,"0")}:00, sa ukupno ${hourCounts[best]} prodaja kroz sve dane.`;
+    }
+
+    // Poredjenje dva perioda (npr. "poredi danas i jucer", ili samo spomenuta dva perioda zajedno)
+    if(matched.length >= 2){
+      const [a, b] = matched;
+      const sa = periodStats(a.filter), sb = periodStats(b.filter);
+      let verdict;
+      if(sa.count === sb.count) verdict = `Isti broj prodaja (${sa.count}).`;
+      else {
+        const winner = sa.count > sb.count ? a : b;
+        const diff = Math.abs(sa.count - sb.count);
+        verdict = `Više je prodano ${winner.name} (razlika ${diff} kom.).`;
+      }
+      return `${a.name}: ${sa.count} kom. / ${money(sa.total)} KM. ${b.name}: ${sb.count} kom. / ${money(sb.total)} KM. ${verdict}`;
+    }
+
+    if(matched.length === 1){
+      const s = periodStats(matched[0].filter);
+      return `${matched[0].name[0].toUpperCase()}${matched[0].name.slice(1)} je prodano ${s.count} komada, promet ${money(s.total)} KM.`;
+    }
+
+    if(q.includes("koliko proizvod") && (q.includes("imam") || q.includes("razlicit") || q.includes("vrst"))){
+      return `Imaš zabilježeno ${Object.keys(state.products).length} različitih proizvoda.`;
+    }
+
+    const entries = Object.values(state.products);
+    const qStripped = q.replace("koliko", "").replace("je", "").replace("prodano", "").replace("sam", "").replace("prodao", "").trim();
+    const match = entries.find(p => {
+      const n = normalizeText(p.name);
+      return n && (q.includes(n) || (qStripped && n.includes(qStripped)));
+    });
+    if(match){
+      return `"${match.name}" je prodan ${match.count} puta, po cijeni ${money(match.price)} KM (ukupno ${money(match.count*match.price)} KM).`;
+    }
+
+    return "Nisam siguran kako da odgovorim na to. Napiši \"pomoć\" za listu pitanja koja razumijem, ili probaj npr.: \"koliko sam danas prodao\", \"koji proizvod se najviše prodaje\", \"poredi danas i jučer\".";
+  }
+  function addChatMessage(text, who){
+    const log = document.getElementById("chatLog");
+    const div = document.createElement("div");
+    div.className = "chat-msg " + who;
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+  document.getElementById("chatAsk").addEventListener("click", () => {
+    const input = document.getElementById("chatInput");
+    const q = input.value.trim();
+    if(!q) return;
+    addChatMessage(q, "user");
+    input.value = "";
+    addChatMessage(answerQuestion(q), "bot");
+  });
+  document.getElementById("chatInput").addEventListener("keydown", (e) => {
+    if(e.key === "Enter"){ document.getElementById("chatAsk").click(); }
+  });
+
   // --- Veza s pozadinskim programom scan_bridge.py (paralelno skeniranje) ---
   const BRIDGE_URL = "ws://127.0.0.1:8765";
   const bridgeStatusEl = document.getElementById("bridgeStatus");
@@ -625,6 +790,7 @@
   });
 
   load(); renderRecent(); renderStats(); renderDaily(); renderTimeAnalytics(); connectBridge();
+  addChatMessage("Pitaj me nešto o svojoj prodaji — npr. \"koliko sam danas prodao\" ili \"koji proizvod se najviše prodaje\".", "bot");
 })();
 </script>
 </body>
