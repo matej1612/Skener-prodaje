@@ -271,7 +271,7 @@ class App:
         name_entry.pack(fill="x", padx=14)
         name_entry.focus_set()
 
-        ttk.Label(win, text="Cijena (KM)").pack(anchor="w", padx=14, pady=(10, 0))
+        ttk.Label(win, text="Cijena (€)").pack(anchor="w", padx=14, pady=(10, 0))
         price_entry = ttk.Entry(win)
         price_entry.pack(fill="x", padx=14)
 
@@ -320,7 +320,7 @@ class App:
             sum_count += p["count"]
             sum_total += total
             self.stats_tree.insert("", "end", values=(p["name"], p["count"], money(p["price"]), money(total)))
-        self.stats_total_var.set(f"Ukupno: {sum_count} kom. / {money(sum_total)} KM")
+        self.stats_total_var.set(f"Ukupno: {sum_count} kom. / {money(sum_total)} €")
 
     def _refresh_daily(self):
         for row in self.daily_tree.get_children():
@@ -337,7 +337,7 @@ class App:
             d["total"] += price
         for day_key in sorted(days.keys(), reverse=True):
             d = days[day_key]
-            label = f"{day_key}  ({d['count']} kom. / {money(d['total'])} KM)"
+            label = f"{day_key}  ({d['count']} kom. / {money(d['total'])} €)"
             parent = self.daily_tree.insert("", "end", text=label, open=(day_key == datetime.now().strftime("%Y-%m-%d")))
             for p in sorted(d["products"].values(), key=lambda x: -x["count"]):
                 self.daily_tree.insert(parent, "end", text=p["name"], values=(p["count"], money(p["total"])))
